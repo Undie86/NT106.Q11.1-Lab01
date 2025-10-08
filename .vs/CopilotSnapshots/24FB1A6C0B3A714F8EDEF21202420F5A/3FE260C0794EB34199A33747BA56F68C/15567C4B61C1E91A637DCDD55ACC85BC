@@ -1,0 +1,417 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace Lab01
+{
+    public partial class Bai04 : Form
+    {
+        // Định nghĩa lớp Movie để lưu thông tin phim
+        private class Movie
+        {
+            public string Name { get; set; }
+            public decimal BasePrice { get; set; }
+            public List<int> Rooms { get; set; }
+
+            public Movie(string name, decimal basePrice, List<int> rooms)
+            {
+                Name = name;
+                BasePrice = basePrice;
+                Rooms = rooms;
+            }
+        }
+
+        // Lớp lưu thông tin vé đã chọn
+        private class TicketInfo
+        {
+            public string MovieName { get; set; }
+            public int Room { get; set; }
+            public List<string> Seats { get; set; }
+            public decimal BasePrice { get; set; }
+
+            public TicketInfo(string movieName, int room, decimal basePrice)
+            {
+                MovieName = movieName;
+                Room = room;
+                BasePrice = basePrice;
+                Seats = new List<string>();
+            }
+        }
+
+        // Dictionary lưu thông tin phim
+        private Dictionary<string, Movie> movies = new Dictionary<string, Movie>();
+        
+        // Dictionary lưu thông tin loại vé theo ghế
+        private Dictionary<string, string> seatTypes = new Dictionary<string, string>();
+        
+        // Dictionary lưu hệ số giá theo loại vé
+        private Dictionary<string, decimal> priceMultipliers = new Dictionary<string, decimal>
+        {
+            { "Vớt", 0.25m },
+            { "Thường", 1.0m },
+            { "VIP", 2.0m }
+        };
+
+        // Lưu trạng thái ghế đã bán theo phòng chiếu
+        private Dictionary<int, HashSet<string>> soldSeats = new Dictionary<int, HashSet<string>>
+        {
+            { 1, new HashSet<string>() },
+            { 2, new HashSet<string>() },
+            { 3, new HashSet<string>() }
+        };
+
+        // Lưu thông tin vé đã chọn theo phòng (bao gồm tên phim và giá)
+        private Dictionary<int, TicketInfo> ticketsByRoom = new Dictionary<int, TicketInfo>();
+
+        // Dictionary lưu các checkbox ghế
+        private Dictionary<string, CheckBox> seatCheckBoxes = new Dictionary<string, CheckBox>();
+
+        // Màu sắc cho các loại ghế
+        private Color colorVot = Color.White;
+        private Color colorThuong = Color.LightGray;
+        private Color colorVIP = Color.LightBlue;
+        private Color colorSold = Color.DarkGray;
+        private Color colorSelected = Color.Orange;
+
+        public Bai04()
+        {
+            InitializeComponent();
+            InitializeData();
+            LoadMovies();
+        }
+
+        private void InitializeData()
+        {
+            // Khởi tạo dữ liệu phim
+            movies.Add("Đào, phở và piano", new Movie("Đào, phở và piano", 45000, new List<int> { 1, 2, 3 }));
+            movies.Add("Mai", new Movie("Mai", 100000, new List<int> { 2, 3 }));
+            movies.Add("Gặp lại chị bầu", new Movie("Gặp lại chị bầu", 70000, new List<int> { 1 }));
+            movies.Add("Tarot", new Movie("Tarot", 90000, new List<int> { 3 }));
+
+            // Khởi tạo loại ghế
+            // Vé vớt: A1, A5, C1, C5
+            seatTypes.Add("A1", "Vớt");
+            seatTypes.Add("A5", "Vớt");
+            seatTypes.Add("C1", "Vớt");
+            seatTypes.Add("C5", "Vớt");
+
+            // Vé thường: A2, A3, A4, C2, C3, C4
+            seatTypes.Add("A2", "Thường");
+            seatTypes.Add("A3", "Thường");
+            seatTypes.Add("A4", "Thường");
+            seatTypes.Add("C2", "Thường");
+            seatTypes.Add("C3", "Thường");
+            seatTypes.Add("C4", "Thường");
+
+            // Vé VIP: B2, B3, B4
+            seatTypes.Add("B2", "VIP");
+            seatTypes.Add("B3", "VIP");
+            seatTypes.Add("B4", "VIP");
+
+            // Các ghế còn lại (B1, B5) là ghế thường
+            seatTypes.Add("B1", "Thường");
+            seatTypes.Add("B5", "Thường");
+        }
+
+        private void LoadMovies()
+        {
+            cboMovie.Items.Clear();
+            cboMovie.Items.Add("-- Chọn phim --");
+            foreach (var movie in movies.Keys)
+            {
+                cboMovie.Items.Add(movie);
+            }
+            cboMovie.SelectedIndex = 0;
+        }
+
+        private void cboMovie_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            cboRoom.Items.Clear();
+            cboRoom.Items.Add("-- Chọn phòng --");
+            
+            if (cboMovie.SelectedIndex > 0)
+            {
+                string selectedMovie = cboMovie.SelectedItem.ToString();
+                if (movies.ContainsKey(selectedMovie))
+                {
+                    foreach (int room in movies[selectedMovie].Rooms)
+                    {
+                        cboRoom.Items.Add("Phòng " + room);
+                    }
+                }
+            }
+            
+            cboRoom.SelectedIndex = 0;
+            pnlSeats.Controls.Clear();
+            seatCheckBoxes.Clear();
+        }
+
+        private void cboRoom_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            pnlSeats.Controls.Clear();
+            seatCheckBoxes.Clear();
+            
+            if (cboRoom.SelectedIndex > 0)
+            {
+                CreateSeatLayout();
+            }
+        }
+
+        private void CreateSeatLayout()
+        {
+            int roomNumber = int.Parse(cboRoom.SelectedItem.ToString().Replace("Phòng ", ""));
+            string[] rows = { "A", "B", "C" };
+            
+            int checkBoxSize = 50;
+            int spacing = 6;
+            int startX = 55;
+            int startY = 35;
+
+            // Tạo label cho hàng (A, B, C)
+            for (int r = 0; r < rows.Length; r++)
+            {
+                Label lblRow = new Label();
+                lblRow.Text = rows[r];
+                lblRow.Font = new Font("Arial", 11, FontStyle.Bold);
+                lblRow.Size = new Size(30, checkBoxSize);
+                lblRow.Location = new Point(15, startY + r * (checkBoxSize + spacing));
+                lblRow.TextAlign = ContentAlignment.MiddleCenter;
+                pnlSeats.Controls.Add(lblRow);
+            }
+
+            // Tạo label cho cột (1-5)
+            for (int c = 1; c <= 5; c++)
+            {
+                Label lblCol = new Label();
+                lblCol.Text = c.ToString();
+                lblCol.Font = new Font("Arial", 9, FontStyle.Bold);
+                lblCol.Size = new Size(checkBoxSize, 18);
+                lblCol.Location = new Point(startX + (c - 1) * (checkBoxSize + spacing), 10);
+                lblCol.TextAlign = ContentAlignment.MiddleCenter;
+                pnlSeats.Controls.Add(lblCol);
+            }
+
+            // Tạo checkbox cho mỗi ghế
+            for (int r = 0; r < rows.Length; r++)
+            {
+                for (int c = 1; c <= 5; c++)
+                {
+                    string seatId = rows[r] + c;
+                    CheckBox chkSeat = new CheckBox();
+                    chkSeat.Size = new Size(checkBoxSize, checkBoxSize);
+                    chkSeat.Location = new Point(
+                        startX + (c - 1) * (checkBoxSize + spacing), 
+                        startY + r * (checkBoxSize + spacing)
+                    );
+                    chkSeat.Text = seatId;
+                    chkSeat.Font = new Font("Arial", 8, FontStyle.Bold);
+                    chkSeat.Tag = seatId;
+                    chkSeat.TextAlign = ContentAlignment.MiddleCenter;
+                    chkSeat.Appearance = Appearance.Button;
+                    chkSeat.FlatStyle = FlatStyle.Flat;
+                    chkSeat.Cursor = Cursors.Hand;
+                    
+                    // Thiết lập màu theo loại ghế
+                    string seatType = seatTypes.ContainsKey(seatId) ? seatTypes[seatId] : "Thường";
+                    if (seatType == "VIP")
+                        chkSeat.BackColor = colorVIP;
+                    else if (seatType == "Vớt")
+                        chkSeat.BackColor = colorVot;
+                    else
+                        chkSeat.BackColor = colorThuong;
+
+                    // Kiểm tra ghế đã chọn trong phòng này
+                    if (ticketsByRoom.ContainsKey(roomNumber) && ticketsByRoom[roomNumber].Seats.Contains(seatId))
+                    {
+                        chkSeat.Checked = true;
+                        chkSeat.BackColor = colorSelected;
+                    }
+
+                    // Kiểm tra ghế đã bán
+                    if (soldSeats[roomNumber].Contains(seatId))
+                    {
+                        chkSeat.BackColor = colorSold;
+                        chkSeat.Enabled = false;
+                        chkSeat.Cursor = Cursors.No;
+                    }
+                    else
+                    {
+                        chkSeat.CheckedChanged += SeatCheckBox_CheckedChanged;
+                    }
+
+                    pnlSeats.Controls.Add(chkSeat);
+                    seatCheckBoxes.Add(seatId, chkSeat);
+                }
+            }
+        }
+
+        private void SeatCheckBox_CheckedChanged(object sender, EventArgs e)
+        {
+            CheckBox chk = (CheckBox)sender;
+            string seatId = chk.Tag.ToString();
+            int currentRoom = int.Parse(cboRoom.SelectedItem.ToString().Replace("Phòng ", ""));
+            string currentMovie = cboMovie.SelectedItem.ToString();
+            decimal currentBasePrice = movies[currentMovie].BasePrice;
+
+            if (chk.Checked)
+            {
+                // Kiểm tra giới hạn phòng
+                if (!CheckRoomLimit(currentRoom))
+                {
+                    chk.Checked = false;
+                    return;
+                }
+
+                // Chọn ghế
+                chk.BackColor = colorSelected;
+
+                // Thêm vào danh sách đã chọn
+                if (!ticketsByRoom.ContainsKey(currentRoom))
+                {
+                    ticketsByRoom.Add(currentRoom, new TicketInfo(currentMovie, currentRoom, currentBasePrice));
+                }
+                ticketsByRoom[currentRoom].Seats.Add(seatId);
+            }
+            else
+            {
+                // Bỏ chọn
+                string seatType = seatTypes[seatId];
+                if (seatType == "VIP")
+                    chk.BackColor = colorVIP;
+                else if (seatType == "Vớt")
+                    chk.BackColor = colorVot;
+                else
+                    chk.BackColor = colorThuong;
+
+                // Xóa khỏi danh sách đã chọn
+                if (ticketsByRoom.ContainsKey(currentRoom))
+                {
+                    ticketsByRoom[currentRoom].Seats.Remove(seatId);
+                    // Nếu không còn ghế nào, xóa phòng khỏi dictionary
+                    if (ticketsByRoom[currentRoom].Seats.Count == 0)
+                    {
+                        ticketsByRoom.Remove(currentRoom);
+                    }
+                }
+            }
+        }
+
+        private bool CheckRoomLimit(int currentRoom)
+        {
+            // Đếm số phòng có ghế được chọn
+            int roomsWithSeats = 0;
+            foreach (var kvp in ticketsByRoom)
+            {
+                if (kvp.Value.Seats.Count > 0 && kvp.Key != currentRoom)
+                {
+                    roomsWithSeats++;
+                }
+            }
+
+            if (roomsWithSeats >= 2)
+            {
+                MessageBox.Show("Không thể chọn vé ở nhiều hơn 2 phòng chiếu!", "Cảnh báo", 
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            return true;
+        }
+
+        private void btnCalculate_Click(object sender, EventArgs e)
+        {
+            // Kiểm tra thông tin
+            if (string.IsNullOrWhiteSpace(txtCustomerName.Text))
+            {
+                MessageBox.Show("Vui lòng nhập họ và tên khách hàng!", "Thông báo", 
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (ticketsByRoom.Count == 0)
+            {
+                MessageBox.Show("Vui lòng chọn ít nhất một ghế!", "Thông báo", 
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            // Tính toán và hiển thị kết quả
+            StringBuilder result = new StringBuilder();
+            result.AppendLine("╔════════════════════════════════════════════════════╗");
+            result.AppendLine("║        THÔNG TIN ĐẶT VÉ XEM PHIM                  ║");
+            result.AppendLine("╠════════════════════════════════════════════════════╣");
+            result.AppendLine($"  Họ và tên: {txtCustomerName.Text}");
+            result.AppendLine("╠════════════════════════════════════════════════════╣");
+            
+            decimal totalAmount = 0;
+
+            result.AppendLine("  CHI TIẾT VÉ:");
+            result.AppendLine("  ──────────────────────────────────────────────────");
+            
+            foreach (var ticket in ticketsByRoom.OrderBy(x => x.Key))
+            {
+                if (ticket.Value.Seats.Count > 0)
+                {
+                    result.AppendLine($"\n  🎬 Phim: {ticket.Value.MovieName}");
+                    result.AppendLine($"  📍 Phòng chiếu {ticket.Key}:");
+                    
+                    foreach (string seat in ticket.Value.Seats.OrderBy(s => s))
+                    {
+                        string seatType = seatTypes.ContainsKey(seat) ? seatTypes[seat] : "Thường";
+                        decimal multiplier = priceMultipliers[seatType];
+                        decimal ticketPrice = ticket.Value.BasePrice * multiplier;
+                        totalAmount += ticketPrice;
+                        
+                        string icon = seatType == "VIP" ? "🎫" : seatType == "Vớt" ? "🎟️" : "🎬";
+                        result.AppendLine($"     {icon} Ghế {seat} ({seatType}): {ticketPrice:N0}đ");
+                        
+                        // Đánh dấu ghế đã bán
+                        soldSeats[ticket.Key].Add(seat);
+                    }
+                }
+            }
+            
+            result.AppendLine("\n╠════════════════════════════════════════════════════╣");
+            result.AppendLine($"  💰 TỔNG TIỀN: {totalAmount:N0}đ");
+            result.AppendLine("╚════════════════════════════════════════════════════╝");
+            
+            txtResult.Text = result.ToString();
+            
+            // Cập nhật lại màu ghế đã bán
+            if (cboRoom.SelectedIndex > 0)
+            {
+                int currentRoom = int.Parse(cboRoom.SelectedItem.ToString().Replace("Phòng ", ""));
+                foreach (string seat in soldSeats[currentRoom])
+                {
+                    if (seatCheckBoxes.ContainsKey(seat))
+                    {
+                        seatCheckBoxes[seat].Checked = false;
+                        seatCheckBoxes[seat].BackColor = colorSold;
+                        seatCheckBoxes[seat].Enabled = false;
+                        seatCheckBoxes[seat].Cursor = Cursors.No;
+                    }
+                }
+            }
+
+            // Xóa danh sách ghế đã chọn
+            ticketsByRoom.Clear();
+        }
+
+        private void btnReset_Click(object sender, EventArgs e)
+        {
+            txtCustomerName.Clear();
+            cboMovie.SelectedIndex = 0;
+            cboRoom.SelectedIndex = 0;
+            pnlSeats.Controls.Clear();
+            txtResult.Clear();
+            ticketsByRoom.Clear();
+            seatCheckBoxes.Clear();
+        }
+    }
+}

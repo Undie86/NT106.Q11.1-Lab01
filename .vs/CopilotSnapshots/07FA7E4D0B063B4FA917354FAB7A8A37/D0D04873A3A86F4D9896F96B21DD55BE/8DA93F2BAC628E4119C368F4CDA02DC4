@@ -1,0 +1,113 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace Lab01
+{
+    public partial class Bai08 : Form
+    {
+        private string danhSachMonAn = "Bún riêu;Bún thịt nướng;Cơm tấm suốn trứng;Phở;Gỏi cuốn";
+
+        public Bai08()
+        {
+            InitializeComponent();
+            LoadDanhSachMonAn();
+        }
+
+        private void LoadDanhSachMonAn()
+        {
+            lstMonAn.Items.Clear();
+            if (!string.IsNullOrWhiteSpace(danhSachMonAn))
+            {
+                string[] monAnArray = danhSachMonAn.Split(';');
+                foreach (string monAn in monAnArray)
+                {
+                    if (!string.IsNullOrWhiteSpace(monAn))
+                    {
+                        lstMonAn.Items.Add(monAn.Trim());
+                    }
+                }
+            }
+        }
+
+        private void btnThem_Click(object sender, EventArgs e)
+        {
+            string monAnMoi = txtNhapMonAn.Text.Trim();
+            
+            if (string.IsNullOrWhiteSpace(monAnMoi))
+            {
+                MessageBox.Show("Vui lòng nhập tên món ăn!", "Thông báo", 
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            // Thêm món ăn vào chuỗi
+            if (string.IsNullOrWhiteSpace(danhSachMonAn))
+            {
+                danhSachMonAn = monAnMoi;
+            }
+            else
+            {
+                danhSachMonAn += ";" + monAnMoi;
+            }
+
+            // Cập nhật danh sách hiển thị
+            LoadDanhSachMonAn();
+            
+            // Xóa nội dung textbox
+            txtNhapMonAn.Clear();
+            txtNhapMonAn.Focus();
+
+            MessageBox.Show($"Đã thêm món '{monAnMoi}' vào danh sách!", "Thông báo",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void btnTimMonAn_Click(object sender, EventArgs e)
+        {
+            if (lstMonAn.Items.Count == 0)
+            {
+                MessageBox.Show("Danh sách món ăn trống! Vui lòng thêm món ăn.", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtKetQua.Clear();
+                return;
+            }
+
+            // Tạo random để chọn món ăn ngẫu nhiên
+            Random random = new Random();
+            int index = random.Next(0, lstMonAn.Items.Count);
+            
+            string monAnNgauNhien = lstMonAn.Items[index].ToString();
+            txtKetQua.Text = monAnNgauNhien;
+
+            // Highlight món ăn được chọn trong listbox
+            lstMonAn.SelectedIndex = index;
+        }
+
+        private void btnXoa_Click(object sender, EventArgs e)
+        {
+            DialogResult result = MessageBox.Show("Bạn có chắc muốn xóa toàn bộ danh sách món ăn?", 
+                "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+
+            if (result == DialogResult.Yes)
+            {
+                danhSachMonAn = "Bún riêu;Bún thịt nướng;Cơm tấm suốn trứng;Phở;Gỏi cuốn";
+                LoadDanhSachMonAn();
+                txtKetQua.Clear();
+                txtNhapMonAn.Clear();
+                MessageBox.Show("Đã khôi phục danh sách món ăn mặc định!", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
+        private void btnThoat_Click(object sender, EventArgs e)
+        {
+            this.Close();
+        }
+    }
+}
